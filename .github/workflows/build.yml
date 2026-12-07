@@ -1,0 +1,36 @@
+name: Build
+
+# Compile Claude 2 a chaque push. Pousser un tag vX.Y.Z publie une Release avec l'installateur.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compiler
+        shell: powershell
+        run: .\build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claude2
+          path: |
+            dist/Claude2-Setup.exe
+            dist/Claude2.exe
+
+      - name: Publier la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Claude2-Setup.exe
+          generate_release_notes: true

@@ -1,0 +1,5 @@
+﻿# Executables compiles (refaits par build.ps1)
+dist/
+*.exe
+*.pdb
+
