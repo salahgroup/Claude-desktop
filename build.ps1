@@ -18,10 +18,10 @@ $common = @('/nologo', '/codepage:65001', '/target:winexe', '/optimize+', '/win3
             '/win32icon:assets\claude2.ico', '/resource:assets\claude2.ico,claude2.ico', '/resource:assets\logo.png,logo.png',
             '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Management.dll')
 
-& $csc @common /out:dist\Claude2.exe src\Common.cs src\Ui.cs src\Launcher.cs
+& $csc @common /out:dist\Claude2.exe src\Common.cs src\Icons.cs src\Ui.cs src\Manager.cs src\Launcher.cs
 if ($LASTEXITCODE -ne 0) { throw "Echec de compilation du lanceur." }
 
-& $csc @common /out:dist\Claude2-Setup.exe /resource:dist\Claude2.exe,Claude2.exe src\Common.cs src\Ui.cs src\Installer.cs
+& $csc @common /out:dist\Claude2-Setup.exe /resource:dist\Claude2.exe,Claude2.exe src\Common.cs src\Icons.cs src\Ui.cs src\Installer.cs
 if ($LASTEXITCODE -ne 0) { throw "Echec de compilation de l'installateur." }
 
 Write-Host "OK : dist\Claude2-Setup.exe" -ForegroundColor Green

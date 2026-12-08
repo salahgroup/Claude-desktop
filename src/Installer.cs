@@ -19,18 +19,16 @@ static class Setup {
     static UToggle tDesktop;
 
     static readonly string[,] Features = {
-        { "", "Son propre compte",   "Connecte un autre compte Claude." },
-        { "", "Sa propre icône",     "Un bouton rouge à part dans la barre." },
-        { "", "Ses propres données", "Conversations et réglages séparés." },
+        { "\uE71D", "Autant que tu veux", "Claude 2, 3, 4… chacun son compte." },
+        { "\uE790", "Couleur et icône",   "Chaque instance a son propre look." },
+        { "\uE8B7", "Tout est séparé",    "Données et bouton de barre à part." },
     };
-
-    [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, uint flags, IntPtr a, IntPtr b);
 
     [STAThread]
     static void Main() {
         Application.EnableVisualStyles();
-        f = new UiForm("Installation de Claude 2");
-        tDesktop = new UToggle("", "Raccourci sur le Bureau", "Pour ouvrir Claude 2 en un clic.", true);
+        f = new UiForm("Installation de " + Config.AppName);
+        tDesktop = new UToggle("", "Raccourcis sur le Bureau", "Pour ouvrir tes instances en un clic.", true);
         if (Config.FindClaudeExe() == null) ClaudeMissing(); else Welcome();
         Application.Run(f);
     }
@@ -40,16 +38,16 @@ static class Setup {
         tDesktop.R = new RectangleF(36, 274, W - 72, 64);
         tDesktop.Delay = 0.3f;
         var cancel = Pages.Btn("Annuler", false, W - 36 - 150 - 10, 110, f.CloseAnimated);
-        var go = Pages.Btn(installed ? "Réinstaller" : "Installer", true, W - 36, 150, Install);
+        var go = Pages.Btn(installed ? "Mettre à jour" : "Installer", true, W - 36, 150, Install);
         cancel.Delay = 0.36f; go.Delay = 0.4f;
         f.SetPage(delegate (Graphics g) { PaintWelcome(g, installed); }, tDesktop, cancel, go);
         f.Primary = go; f.Cancel = cancel;
     }
 
     static void PaintWelcome(Graphics g, bool installed) {
-        Pages.Header(f, g, "Claude 2",
-            installed ? "La réinstallation garde ton compte et tes conversations." : "Une deuxième application Claude, totalement séparée.",
-            installed ? "Déjà installé" : null);
+        Pages.Header(f, g, "Instances",
+            installed ? "La mise à jour garde tes instances et tes comptes." : "Plusieurs applications Claude, chacune à part.",
+            installed ? "Mise à jour" : null);
 
         float cw = (W - 72 - 20) / 3f;
         for (int i = 0; i < 3; i++) {
@@ -73,8 +71,8 @@ static class Setup {
     static void Install() {
         bool desktop = tDesktop.On;
         string ico = Path.Combine(Config.InstallDir, "claude2.ico");
-        var m = new StepsModel(new[] { "Vérification de Claude", "Copie des fichiers", "Création des raccourcis", "Enregistrement dans Windows" });
-        Pages.Progress(f, "Installation de Claude 2…", m);
+        var m = new StepsModel(new[] { "Vérification de Claude", "Copie des fichiers", "Préparation des instances", "Enregistrement dans Windows" });
+        Pages.Progress(f, "Installation…", m);
         f.RunSteps(m, new Action[] {
             delegate {
                 if (Config.FindClaudeExe() == null) throw new ClaudeMissingException();
@@ -83,18 +81,24 @@ static class Setup {
             },
             delegate {
                 Directory.CreateDirectory(Config.InstallDir);
-                Directory.CreateDirectory(Config.DataDir);
                 Extract("Claude2.exe", Config.ExePath);
                 Extract("claude2.ico", ico);
             },
             delegate {
-                Shell.CreateShortcut(Config.StartMenuLnk, Config.ExePath, ico, "Claude 2 : deuxième application Claude séparée");
-                if (desktop) Shell.CreateShortcut(Config.DesktopLnk, Config.ExePath, ico, "Claude 2 : deuxième application Claude séparée");
+                var all = Instance.All();
+                if (all.Count == 0) {
+                    try { File.Delete(Path.Combine(Config.DesktopDir, "Claude 2.lnk")); } catch { }
+                    InstanceOps.Apply(new Instance { Id = 2, Name = "Claude 2", Color = Instance.Palette[0], Desktop = desktop }, null, Config.ExePath);
+                } else foreach (var i in all) InstanceOps.Apply(i, i, Config.ExePath);
+                Shell.FixPinned(Config.ExePath);
+                Shell.CreateShortcut(Config.StartMenuLnk, Config.ExePath, null, ico, "Gérer tes instances de Claude", null);
+                if (desktop) Shell.CreateShortcut(Config.DesktopLnk, Config.ExePath, null, ico, "Gérer tes instances de Claude", null);
                 else try { File.Delete(Config.DesktopLnk); } catch { }
             },
             delegate {
                 using (var k = Registry.CurrentUser.CreateSubKey(Config.UninstallKey)) {
                     k.SetValue("DisplayName", Config.AppName);
+                    k.SetValue("Publisher", "salahgroup");
                     k.SetValue("DisplayVersion", Config.Version);
                     k.SetValue("DisplayIcon", ico);
                     k.SetValue("InstallLocation", Config.InstallDir);
@@ -104,7 +108,9 @@ static class Setup {
                     k.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 }
-                SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+                Config.NotifyShell();
+                foreach (var i in Instance.All())
+                    try { if (Config.InstancePids(i.DataDir).Count > 0) Process.Start(Config.ExePath, "--watch " + i.Id); } catch { }
             },
         }, Done, Fail);
     }
@@ -115,19 +121,14 @@ static class Setup {
     }
 
     static void Done() {
-        bool running = false;
-        try { running = Config.InstancePids().Count > 0; } catch { }
-        var close = Pages.Btn("Fermer", false, W - 36 - 170 - 10, 110, delegate {
-            if (running) try { Process.Start(Config.ExePath, "--watch"); } catch { }
-            f.CloseAnimated();
-        });
-        var open = Pages.Btn("Ouvrir Claude 2", true, W - 36, 170, delegate {
+        var close = Pages.Btn("Fermer", false, W - 36 - 190 - 10, 110, f.CloseAnimated);
+        var open = Pages.Btn("Ouvrir le gestionnaire", true, W - 36, 190, delegate {
             try { Process.Start(Config.ExePath); } catch { }
             f.CloseAnimated();
         });
-        Pages.Success(f, "Claude 2 est prêt",
-            "Ouvre-le et connecte-toi avec le compte de ton choix.",
-            "", "Astuce : clic droit sur l'icône rouge dans la barre des tâches, puis « Épingler à la barre des tâches ».",
+        Pages.Success(f, "C'est installé",
+            "Claude 2 est prêt. Crée d'autres instances depuis le gestionnaire.",
+            "\uE713", "Dans « Claude Instances », choisis le nom, la couleur et l'icône de chaque instance.",
             close, open);
     }
 
@@ -141,7 +142,7 @@ static class Setup {
 
     static void ClaudeMissing() {
         Pages.Error(f, "Claude n'est pas installé",
-            "Claude 2 utilise l'application Claude déjà présente sur ce PC. Installe-la depuis claude.ai ou le Microsoft Store, puis relance cet installateur.",
+            "Les instances utilisent l'application Claude déjà présente sur ce PC. Installe-la depuis claude.ai ou le Microsoft Store, puis relance cet installateur.",
             Pages.Btn("Fermer", false, W - 36 - 200 - 10, 110, f.CloseAnimated),
             Pages.Btn("Télécharger Claude", true, W - 36, 200, delegate {
                 try { Process.Start("https://claude.ai/download"); } catch { }
